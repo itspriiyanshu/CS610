@@ -1,0 +1,213 @@
+\documentclass{article}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+\title{CS610 Assignment 2}
+\author{Priyanshu Ranjan (240810)}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+
+\section{Loop Transformations}
+
+The loop nest is
+$
+\texttt{t} \rightarrow \texttt{i} \rightarrow \texttt{j},
+$
+with dependence vectors
+$
+(0,1,-1),\qquad (0,0,1),\qquad (1,-1,0).
+$
+
+A loop transformation is valid only if it preserves the direction of every dependence.
+
+\subsection*{(a) Valid Loop Unrolling}
+
+For unrolling a loop, all dependence vectors must have a zero component in that loop dimension; otherwise, iterations being combined by the unrolling can have loop-carried dependences.
+
+\begin{itemize}
+\item \textbf{$t$-loop:} Not valid, since $(1,-1,0)$ has a non-zero $t$ component.
+\item \textbf{$i$-loop:} Not valid, since $(0,1,-1)$ has a non-zero $i$ component.
+\item \textbf{$j$-loop:} Not valid, since $(0,0,1)$ has a non-zero $j$ component.
+\end{itemize}
+
+Hence, \textbf{none of the three loops can be independently unrolled} while preserving the given dependences.
+
+\subsection*{(b) Valid Loop Permutations}
+
+For a loop permutation to be valid, the reordered dependence vectors must have leftmost non-zero element positive.
+
+For the original ordering $(t,i,j)$, the vectors are
+$
+(0,1,-1), (0,0,1), (1,-1,0).
+$
+The possible permutations can be checked by examining the first non-zero component of each dependence vector. The valid permutations are:
+$$
+\boxed{tij,\quad tji,\quad itj,\quad jit}.
+$$
+
+The permutations $ijt$ and $jit$ are invalid because the dependence
+$
+(1,-1,0)
+$
+would have a negative component before any positive component in the new ordering.
+
+\subsection*{(c) Valid Tiling}
+
+A tiled loop requires a permutation in which the loops being tiled have dependences compatible with forward traversal of the tiles. 
+Since the dependence vectors contain both positive and negative components in the $i$ and $j$ dimensions, the $i$--$j$ iteration space cannot be tiled in rectangular form while preserving all dependences.
+
+Thus, \textbf{no valid conventional rectangular tiling of the $i$ and $j$ loops exists} for the given dependence pattern.
+
+\subsection*{(d) $tji$ Permutation}
+
+Assuming all permutations to be valid. Starting from the original loop bounds, the $tji$ permutation is obtained by interchanging the $i$ and $j$ loops:
+
+\begin{verbatim}
+for (t = 0; t < 1024; t++) {
+  for (j = 1; j < 2048; j++) {
+    for (i = 0; i < 1024; i++) {
+      if (j < 2048 - i) {
+        S(t, i, j);
+      }
+    }
+  }
+}
+\end{verbatim}
+
+Equivalently, the innermost loop can use the transformed bound directly:
+$
+i < 2048-j.
+$
+Hence,
+
+\begin{verbatim}
+for (t = 0; t < 1024; t++) {
+  for (j = 1; j < 2048; j++) {
+    for (i = 0; i < 2048 - j; i++) {
+      S(t, i, j);
+    }
+  }
+}
+\end{verbatim}
+
+\subsection*{(e) 2-way $i$-Unrolling of the $tij$ Form}
+
+\begin{verbatim}
+for (t = 0; t < 1024; t++) {
+  for (i = 0; i < 1024; i++) {
+    for (j = 1; j < 2048 - i; j++) {
+      S(t, i, j);
+    }
+  }
+}
+\end{verbatim}
+
+A 2-way unroll-and-jam on the $i$ loop processes two consecutive $i$ values together while retaining a common $j$ loop:
+
+\begin{verbatim}
+for (t = 0; t < 1024; t++) {
+  for (i = 0; i < 1024; i += 2) {
+    for (j = 1; j < 2048 - i; j++) {
+      S(t, i,   j);
+      S(t, i+1, j);
+    }
+  }
+}
+\end{verbatim}
+
+The transformed loop shows reuse across the two $i$ iterations by placing their operations within the same $j$ iteration. Since the original $i$ bound is even, no remainder loop is required here.
+
+\section{Exclusive Prefix Sum}
+Implemented the AVX2 based Exclusive prefix sum function and modified 
+the inclusive sum SS4 and baseline code from lectures to exclusive sum code.
+The results obtained on my system with a AMD Ryzen 7 7840HS with 16GiB memory are:
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Version} & \textbf{Time (us)} \\ \hline
+        Serial & 1659 \\ \hline
+        OpenMP & 1274 \\ \hline
+        SSE4 & 321 \\ \hline
+        AVX2 & 222 \\ \hline
+    \end{tabular}
+    \caption{Time taken by different versions}
+    \label{tab:sample}
+\end{table}
+To discuss the AVX2 approach, we are processing 8 integers at a time split in two lanes within the AVX2 register.
+
+1. Shift(left) by 4 bytes and add to the original state
+
+2. Shift(left) by 8 bytes and add to the out of step 1
+
+3. Broadcast the lower lane prefix total (at index 3) to the complete upper lane only and add to the out of step 2
+
+4. Permute right by one element and zero the first element to make it exclusive sum
+
+5. Add offset from previous block and store the result
+
+6. Extract total sum of current 8 elements and update offset
+
+  \textbf{Run Instructions : }
+The code for this can be found in the \texttt{prob2-dir} along with a makefile. To run the program simply do:
+\texttt{make exclusive-prefix-sum} and then \texttt{./bin/exclusive-prefix-sum.out}
+
+\section{Tiled Matrix-Matrix multiplication}
+Implemeted all four functions for both aligned and unaligned variant of SSE4 and AVX2 intrinsics of ikj tiled matrix multiplicaiton.
+The results obtained on my system with a AMD Ryzen 7 7840HS
+with 16GiB memory are:
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Variant} & \textbf{Time (ms)} \\ \hline
+        Sequential & 393 \\ \hline
+        Unaligned SSE4 & 105 \\ \hline
+        Aligned SSE4 &  103 \\ \hline
+        Unaligned AVX2 & 68 \\ \hline
+        Aligned AVX2 & 64 \\ \hline
+    \end{tabular}
+    \caption{Time taken by different variants}
+    \label{tab:sample2}
+\end{table}
+
+As expected the Aligned AVX2 happens to provide the best performance, moreover the difference between aligned and unaligned variants of the same intrinsics is observe to be marginal on modern hardware.
+
+\textbf{Run Instructions : }
+The code for this can be found in the \texttt{prob3-dir} and to compile it simply do:
+\texttt{ g++ -O3 -mavx2 -msse4.1 -fno-tree-vectorize problem3.cpp -o problem3} and run the compiled executable.
+\section{Optimizing Performance of \texttt{prob4-v0.c}}
+Started with implementing LICM, simplifying Function Prototype and use of \texttt{continue} in the innermost loop to skip unnecessary calculations upon constraint fail (later we replace this with conditional checks with \texttt{and} which similarly short circuits evaluation) 
+this gave us a \texttt{1.4x} speedup instantly. Then we move on to add loop unrolling (4-way) for the innermost loop which improved the performance giving us a 
+\texttt{1.73x} speedup compared to \texttt{v0}. At last we also tested adding precomputation in loop 9 to reduce the calculation in loop 10 to a simple fused multiply add calculation, 
+however the improvement in this case was marginal and we ended up with a \texttt{1.75x} speedup at last.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Optimization} & \textbf{Time (s)} \\ \hline
+        Raw (v0) & 133 \\ \hline
+        LICM + Prototype simplification + SC eval  & 96.5 \\ \hline
+        + Loop Unroll &  77 \\ \hline
+        + Precompute & 76 \\ \hline
+    \end{tabular}
+    \caption{Time taken after adding more optimizations}
+    \label{tab:sample3}
+\end{table}
+
+\textbf{Run Instructions : }The code can be found in \texttt{prob4-dir}, to run the code simply do \texttt{make all} and then run 
+the produced executables one by one, there are 4 cpp files in total including the unoptimised version, the suffix
+ in their names denote their version and subsequently \texttt{problem4\_3} is the most optimised version.
+
+ \footnotetext{\textit{\textbf{Note : }You can find the screengrabs for all included result tables in the folder} \texttt{./pics}.}
+ \end{document}

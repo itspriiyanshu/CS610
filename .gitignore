@@ -1,0 +1,26 @@
+# Compiled binaries and compiler output
+*.o
+*.out
+*.s
+*.vect
+bin/
+/assign2/prob3-dir/problem3
+compile_commands.json
+
+# Profiling data
+perf.data
+perf.data.old
+
+# LaTeX build files
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+*.toc
+
+# Generated program output (recreated by running the code)
+/assign2/prob4-dir/results-v0.txt
+
+# Generated traces (recreate with `make traces`)
+/assign3/**/traces/
